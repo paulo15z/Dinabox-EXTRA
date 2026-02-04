@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 15px; background-color: #f8f9fa; color: #333; }
+        h3 { color: #2c3e50; border-bottom: 3px solid #27ae60; padding-bottom: 8px; margin-top: 0; }
+        .tree-container { background: white; padding: 12px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); max-height: 300px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #e0e0e0; }
+        .tree-node { margin-left: 15px; padding: 3px 0; }
+        .node-label { cursor: pointer; padding: 2px 6px; border-radius: 4px; transition: all 0.2s; font-size: 0.9em; }
+        .node-label:hover { background-color: #e8f5e9; color: #2e7d32; }
+        .node-label.selected { background-color: #27ae60; color: white; font-weight: bold; }
+        
+        .details-panel { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid #e0e0e0; }
+        .details-title { font-weight: bold; margin-bottom: 12px; color: #2c3e50; display: block; border-bottom: 1px solid #eee; padding-bottom: 6px; }
+        .attr-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+        .attr-table th, .attr-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #f1f1f1; }
+        .attr-table th { color: #7f8c8d; font-weight: 600; width: 30%; }
+        .formula-text { font-family: 'Consolas', 'Monaco', monospace; color: #d35400; display: block; margin-bottom: 4px; }
+        .value-badge { background: #ecf0f1; padding: 2px 6px; border-radius: 4px; font-weight: bold; color: #2980b9; }
+        
+        .trace-btn { background: #27ae60; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8em; transition: background 0.2s; }
+        .trace-btn:hover { background: #219150; }
+        
+        .trace-results { margin-top: 15px; padding: 12px; background: #fff3e0; border-left: 4px solid #ff9800; border-radius: 4px; font-size: 0.85em; }
+        .trace-step { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed #ffcc80; }
+        .trace-step:last-child { border-bottom: none; margin-bottom: 0; }
+        .arrow { color: #ff9800; font-weight: bold; }
+        
+        .controls { margin-top: 15px; display: flex; gap: 10px; }
+        .btn-clear { background: #95a5a6; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85em; }
+        .status-bar { margin-top: 12px; font-size: 0.8em; color: #95a5a6; font-style: italic; }
+    </style>
+</head>
+<body>
+    <h3>Dinabox Deep Trace</h3>
+    
+    <div id="hierarchy" class="tree-container">
+        <div style="text-align:center; color:#bdc3c7; padding:20px;">Selecione um módulo no SketchUp.</div>
+    </div>
+
+    <div id="details" class="details-panel" style="display:none;">
+        <span class="details-title" id="selected-name">Peça Selecionada</span>
+        <table class="attr-table">
+            <thead>
+                <tr>
+                    <th>Atributo</th>
+                    <th>Fórmula e Valor Atual</th>
+                </tr>
+            </thead>
+            <tbody id="attr-list">
+            </tbody>
+        </table>
+        
+        <div id="trace-container" style="display:none;">
+            <div class="trace-results">
+                <strong>Caminho do Valor (Deep Trace):</strong>
+                <div id="trace-list"></div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-clear" onclick="clearTrace()">Limpar Rastreio Visual</button>
+        </div>
+    </div>
+
+    <div class="status-bar" id="status">Aguardando seleção...</div>
+
+    <script>
+        let currentSelectedId = null;
+
+        function clearHierarchy() {
+            document.getElementById('hierarchy').innerHTML = '<div style="text-align:center; color:#bdc3c7; padding:20px;">Selecione um módulo no SketchUp.</div>';
+            document.getElementById('details').style.display = 'none';
+            document.getElementById('status').innerText = 'Aguardando seleção...';
+        }
+
+        function updateHierarchy(data) {
+            const container = document.getElementById('hierarchy');
+            container.innerHTML = '';
+            renderNode(data, container);
+            document.getElementById('status').innerText = 'Estrutura carregada.';
+        }
+
+        function renderNode(node, parentElement) {
+            const div = document.createElement('div');
+            div.className = 'tree-node';
+            const label = document.createElement('span');
+            label.className = 'node-label';
+            label.innerText = (node.children && node.children.length > 0 ? '📦 ' : '🧩 ') + node.name;
+            
+            label.onclick = (e) => {
+                e.stopPropagation();
+                if (currentSelectedId) {
+                    const prev = document.querySelector(`[data-id="${currentSelectedId}"]`);
+                    if (prev) prev.classList.remove('selected');
+                }
+                label.classList.add('selected');
+                currentSelectedId = node.id;
+                label.setAttribute('data-id', node.id);
+                showDetails(node);
+                sketchup.select_in_model(node.id);
+            };
+
+            div.appendChild(label);
+            parentElement.appendChild(div);
+            if (node.children && node.children.length > 0) {
+                node.children.forEach(child => renderNode(child, div));
+            }
+        }
+
+        function showDetails(node) {
+            const panel = document.getElementById('details');
+            const list = document.getElementById('attr-list');
+            const title = document.getElementById('selected-name');
+            document.getElementById('trace-container').style.display = 'none';
+            
+            panel.style.display = 'block';
+            title.innerText = node.name;
+            list.innerHTML = '';
+            
+            if (node.attributes) {
+                for (const [key, data] of Object.entries(node.attributes)) {
+                    const row = document.createElement('tr');
+                    const isFormula = data.formula.includes('!') || data.formula.includes('parent');
+                    
+                    row.innerHTML = `
+                        <th>${key.replace('_formula','')}</th>
+                        <td>
+                            <span class="formula-text">${data.formula}</span>
+                            <span class="value-badge">${data.value}</span>
+                            ${isFormula ? `<button class="trace-btn" onclick="startTrace(${node.id}, '${key}', '${data.formula.replace(/'/g, "\\'")}')">🔍 Deep Trace</button>` : ''}
+                        </td>
+                    `;
+                    list.appendChild(row);
+                }
+            }
+        }
+
+        function startTrace(id, attr, formula) {
+            document.getElementById('trace-list').innerHTML = 'Processando...';
+            document.getElementById('trace-container').style.display = 'block';
+            sketchup.deep_trace(id, attr, formula);
+        }
+
+        function showTraceResults(results) {
+            const list = document.getElementById('trace-list');
+            list.innerHTML = '';
+            results.forEach(step => {
+                const div = document.createElement('div');
+                div.className = 'trace-step';
+                div.innerHTML = `
+                    <strong>${step.from}</strong> <span class="arrow">➔</span> 
+                    <strong>${step.to}</strong> (${step.attr})<br>
+                    <small>Valor: <b>${step.value}</b> | Fórmula: <i>${step.formula}</i></small>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function clearTrace() {
+            document.getElementById('trace-container').style.display = 'none';
+            sketchup.clear_trace();
+        }
+    </script>
+</body>
+</html>

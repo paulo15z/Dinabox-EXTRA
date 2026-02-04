@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 15px; background-color: #f4f7f6; color: #333; }
+        h3 { color: #2c3e50; border-bottom: 2px solid #e74c3c; padding-bottom: 10px; }
+        .tree-container { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-height: 350px; overflow-y: auto; margin-bottom: 15px; }
+        .tree-node { margin-left: 15px; padding: 4px 0; }
+        .node-label { cursor: pointer; padding: 2px 5px; border-radius: 3px; transition: background 0.2s; }
+        .node-label:hover { background-color: #fdecea; color: #c0392b; }
+        .node-label.selected { background-color: #e74c3c; color: white; font-weight: bold; }
+        
+        .details-panel { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .details-title { font-weight: bold; margin-bottom: 10px; color: #2c3e50; display: block; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .attr-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+        .attr-table th, .attr-table td { text-align: left; padding: 8px; border-bottom: 1px solid #f0f0f0; }
+        .attr-table th { color: #7f8c8d; font-weight: normal; width: 35%; }
+        .formula-cell { font-family: 'Courier New', Courier, monospace; color: #e67e22; cursor: help; position: relative; }
+        .formula-cell:hover { background-color: #fff3e0; }
+        .trace-btn { font-size: 0.7em; background: #e74c3c; color: white; border: none; padding: 2px 6px; border-radius: 3px; cursor: pointer; margin-left: 5px; vertical-align: middle; }
+        
+        .controls { margin-top: 10px; display: flex; gap: 10px; }
+        .btn-clear { background: #95a5a6; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em; }
+        .status-bar { margin-top: 10px; font-size: 0.8em; color: #95a5a6; font-style: italic; }
+        .empty-state { text-align: center; color: #bdc3c7; padding: 20px; }
+    </style>
+</head>
+<body>
+    <h3>Dinabox Advanced</h3>
+    
+    <div id="hierarchy" class="tree-container">
+        <div class="empty-state">Selecione um módulo no SketchUp.</div>
+    </div>
+
+    <div id="details" class="details-panel" style="display:none;">
+        <span class="details-title" id="selected-name">Peça Selecionada</span>
+        <table class="attr-table">
+            <thead>
+                <tr>
+                    <th>Atributo</th>
+                    <th>Fórmula (Clique em 🔍 para rastrear)</th>
+                </tr>
+            </thead>
+            <tbody id="attr-list">
+            </tbody>
+        </table>
+        <div class="controls">
+            <button class="btn-clear" onclick="sketchup.clear_trace()">Limpar Rastreio Visual</button>
+        </div>
+    </div>
+
+    <div class="status-bar" id="status">Aguardando seleção...</div>
+
+    <script>
+        let currentSelectedId = null;
+
+        function clearHierarchy() {
+            document.getElementById('hierarchy').innerHTML = '<div class="empty-state">Selecione um módulo no SketchUp.</div>';
+            document.getElementById('details').style.display = 'none';
+            document.getElementById('status').innerText = 'Aguardando seleção...';
+        }
+
+        function updateHierarchy(data) {
+            const container = document.getElementById('hierarchy');
+            container.innerHTML = '';
+            renderNode(data, container);
+            document.getElementById('status').innerText = 'Estrutura carregada.';
+        }
+
+        function renderNode(node, parentElement) {
+            const div = document.createElement('div');
+            div.className = 'tree-node';
+            const label = document.createElement('span');
+            label.className = 'node-label';
+            label.innerText = (node.children && node.children.length > 0 ? '📦 ' : '🧩 ') + node.name;
+            
+            label.onclick = (e) => {
+                e.stopPropagation();
+                if (currentSelectedId) {
+                    const prev = document.querySelector(`[data-id="${currentSelectedId}"]`);
+                    if (prev) prev.classList.remove('selected');
+                }
+                label.classList.add('selected');
+                currentSelectedId = node.id;
+                label.setAttribute('data-id', node.id);
+                showDetails(node);
+                sketchup.select_in_model(node.id);
+            };
+
+            div.appendChild(label);
+            parentElement.appendChild(div);
+            if (node.children && node.children.length > 0) {
+                node.children.forEach(child => renderNode(child, div));
+            }
+        }
+
+        function showDetails(node) {
+            const panel = document.getElementById('details');
+            const list = document.getElementById('attr-list');
+            const title = document.getElementById('selected-name');
+            panel.style.display = 'block';
+            title.innerText = node.name;
+            list.innerHTML = '';
+            
+            if (node.attributes && Object.keys(node.attributes).length > 0) {
+                for (const [key, value] of Object.entries(node.attributes)) {
+                    const row = document.createElement('tr');
+                    const isFormula = value.includes('!') || value.includes('parent');
+                    
+                    row.innerHTML = `
+                        <th>${key}</th>
+                        <td class="formula-cell">
+                            ${value}
+                            ${isFormula ? `<button class="trace-btn" onclick="sketchup.trace_dependency(${node.id}, '${value.replace(/'/g, "\\'")}')">🔍 Rastrear</button>` : ''}
+                        </td>
+                    `;
+                    list.appendChild(row);
+                }
+            } else {
+                list.innerHTML = '<tr><td colspan="2" style="text-align:center; color:#ccc;">Sem atributos dinâmicos.</td></tr>';
+            }
+        }
+    </script>
+</body>
+</html>

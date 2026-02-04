@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 15px; background-color: #f4f7f6; color: #333; }
+        h3 { color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+        .tree-container { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-height: 400px; overflow-y: auto; }
+        .tree-node { margin-left: 15px; padding: 4px 0; }
+        .node-label { cursor: pointer; padding: 2px 5px; border-radius: 3px; transition: background 0.2s; }
+        .node-label:hover { background-color: #e1f5fe; color: #0288d1; }
+        .node-label.selected { background-color: #3498db; color: white; font-weight: bold; }
+        
+        .details-panel { margin-top: 20px; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .details-title { font-weight: bold; margin-bottom: 10px; color: #2c3e50; display: block; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .attr-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+        .attr-table th, .attr-table td { text-align: left; padding: 6px; border-bottom: 1px solid #f0f0f0; }
+        .attr-table th { color: #7f8c8d; font-weight: normal; width: 40%; }
+        .formula { font-family: 'Courier New', Courier, monospace; color: #e67e22; }
+        
+        .status-bar { margin-top: 10px; font-size: 0.8em; color: #95a5a6; font-style: italic; }
+        .empty-state { text-align: center; color: #bdc3c7; padding: 20px; }
+    </style>
+</head>
+<body>
+    <h3>Dinabox Real-Time</h3>
+    
+    <div id="hierarchy" class="tree-container">
+        <div class="empty-state">Selecione um módulo no SketchUp para visualizar sua estrutura.</div>
+    </div>
+
+    <div id="details" class="details-panel" style="display:none;">
+        <span class="details-title" id="selected-name">Peça Selecionada</span>
+        <table class="attr-table">
+            <thead>
+                <tr>
+                    <th>Atributo</th>
+                    <th>Valor / Fórmula</th>
+                </tr>
+            </thead>
+            <tbody id="attr-list">
+            </tbody>
+        </table>
+    </div>
+
+    <div class="status-bar" id="status">Aguardando seleção...</div>
+
+    <script>
+        let currentSelectedId = null;
+
+        function clearHierarchy() {
+            document.getElementById('hierarchy').innerHTML = '<div class="empty-state">Selecione um módulo no SketchUp para visualizar sua estrutura.</div>';
+            document.getElementById('details').style.display = 'none';
+            document.getElementById('status').innerText = 'Aguardando seleção...';
+        }
+
+        function updateHierarchy(data) {
+            const container = document.getElementById('hierarchy');
+            container.innerHTML = '';
+            renderNode(data, container);
+            document.getElementById('status').innerText = 'Estrutura atualizada em tempo real.';
+        }
+
+        function renderNode(node, parentElement) {
+            const div = document.createElement('div');
+            div.className = 'tree-node';
+            
+            const label = document.createElement('span');
+            label.className = 'node-label';
+            label.innerText = (node.children && node.children.length > 0 ? '📁 ' : '📄 ') + node.name;
+            
+            label.onclick = (e) => {
+                e.stopPropagation();
+                
+                // UI Highlight
+                if (currentSelectedId) {
+                    const prev = document.querySelector(`[data-id="${currentSelectedId}"]`);
+                    if (prev) prev.classList.remove('selected');
+                }
+                label.classList.add('selected');
+                currentSelectedId = node.id;
+                label.setAttribute('data-id', node.id);
+
+                showDetails(node);
+                sketchup.select_in_model(node.id);
+            };
+
+            div.appendChild(label);
+            parentElement.appendChild(div);
+
+            if (node.children && node.children.length > 0) {
+                node.children.forEach(child => renderNode(child, div));
+            }
+        }
+
+        function showDetails(node) {
+            const panel = document.getElementById('details');
+            const list = document.getElementById('attr-list');
+            const title = document.getElementById('selected-name');
+            
+            panel.style.display = 'block';
+            title.innerText = node.name;
+            list.innerHTML = '';
+            
+            if (node.attributes && Object.keys(node.attributes).length > 0) {
+                for (const [key, value] of Object.entries(node.attributes)) {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <th>${key}</th>
+                        <td class="formula">${value}</td>
+                    `;
+                    list.appendChild(row);
+                }
+            } else {
+                list.innerHTML = '<tr><td colspan="2" style="text-align:center; color:#ccc;">Nenhum atributo dinâmico encontrado.</td></tr>';
+            }
+        }
+    </script>
+</body>
+</html>
